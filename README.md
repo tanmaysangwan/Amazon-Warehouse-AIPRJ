@@ -9,6 +9,13 @@ colliding. Built for CSE3705 Artificial Intelligence.
 - [x] Phase 3: experiments and charts (`experiments.py`, output in `results/`)
 - [ ] Phase 4+: CBS (stretch), report
 
+## Result
+On 50 random scenarios per robot count (5 to 50 robots), Naive A* collides in almost every scenario,
+while Cooperative A* produces no collisions at a cost of up to +28% total path length and almost no
+change in the time until the last robot arrives. Full write-up: [report/REPORT.md](report/REPORT.md).
+
+![Cooperative A*](screenshots/p2_coop.png)
+
 ## Run
 ```bash
 python3 -m venv .venv
