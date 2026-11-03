@@ -1,0 +1,5 @@
+variant,collisions,scenarios_with_collision_pct,unsolved_robots,sum_of_costs,makespan,runtime_ms,nodes_expanded,replans
+"Longest first, exact distance (default)",0.0,0.0,0.0,798.24,33.28,29.92,10544.18,0.14
+"Longest first, Manhattan",0.0,0.0,0.0,797.8,33.28,32.16,10761.26,0.12
+"Shortest first, exact distance",0.0,0.0,0.0,715.62,39.16,36.86,14398.84,0.22
+"Robot-number order, exact distance",0.0,0.0,0.0,767.9,35.42,25.06,8186.28,0.08
