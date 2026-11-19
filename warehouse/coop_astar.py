@@ -76,11 +76,32 @@ def space_time_astar(
     table: ReservationTable,
     dist: dict[Cell, int],
     max_time: int,
+    trace: dict | None = None,
+    quick_fail: bool = False,
 ) -> tuple[list[Cell] | None, int]:
     """Return (path indexed by time step, states expanded). Path is None if
-    no conflict-free route exists within max_time."""
+    no conflict-free route exists within max_time.
+
+    If a dict is passed as trace, the search records what it did, for the
+    visualizer: trace["expanded"] lists the (cell, t) states in the order they
+    were expanded, trace["rejected"] lists (index into expanded, cell, t) for
+    every move the reservation table forbade.
+
+    quick_fail skips searches that cannot succeed: when another robot parks on
+    the goal for good, or when robots parked from the start wall the goal off.
+    The answer is the same (None); it just comes without searching every time
+    step up to max_time. The live simulation uses it to stay responsive."""
+    if trace is not None:
+        trace.setdefault("expanded", [])
+        trace.setdefault("rejected", [])
     if start not in dist:  # goal unreachable from here
         return None, 0
+    if quick_fail:
+        if goal in table.parked:  # someone else stays on the goal forever
+            return None, 0
+        walls = {c for c, since in table.parked.items() if since <= 1}
+        if walls and start not in bfs_distances(Grid(grid.width, grid.height, grid.blocked | walls), goal):
+            return None, 0
     counter = itertools.count()
     h0 = dist[start]
     open_heap = [(h0, h0, next(counter), start, 0)]
@@ -95,6 +116,8 @@ def space_time_astar(
             continue
         closed.add((cell, t))
         expanded += 1
+        if trace is not None:
+            trace["expanded"].append((cell, t))
 
         if cell == goal and t >= can_park_from:
             path = []
@@ -109,7 +132,11 @@ def space_time_astar(
         # waiting in place is one of the actions
         for nxt in [cell, *grid.neighbors(cell)]:
             state = (nxt, t + 1)
-            if state in parent or not table.move_allowed(cell, nxt, t):
+            if state in parent:
+                continue
+            if not table.move_allowed(cell, nxt, t):
+                if trace is not None:
+                    trace["rejected"].append((expanded - 1, nxt, t + 1))
                 continue
             parent[state] = (cell, t)
             h = dist[nxt]

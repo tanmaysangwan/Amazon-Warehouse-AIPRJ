@@ -10,9 +10,10 @@ def manhattan(a: Cell, b: Cell) -> int:
     return abs(a[0] - b[0]) + abs(a[1] - b[1])
 
 
-def astar(grid: Grid, start: Cell, goal: Cell) -> tuple[list[Cell] | None, int]:
+def astar(grid: Grid, start: Cell, goal: Cell, trace: list | None = None) -> tuple[list[Cell] | None, int]:
     """Return (path from start to goal inclusive, nodes expanded).
-    The path is None when the goal is unreachable."""
+    The path is None when the goal is unreachable. If a list is passed as
+    trace, the expanded cells are appended to it in order."""
     counter = itertools.count()  # breaks ties so cells are never compared
     open_heap = [(manhattan(start, goal), 0, next(counter), start)]
     g_cost = {start: 0}
@@ -26,6 +27,8 @@ def astar(grid: Grid, start: Cell, goal: Cell) -> tuple[list[Cell] | None, int]:
             continue
         closed.add(cell)
         expanded += 1
+        if trace is not None:
+            trace.append(cell)
 
         if cell == goal:
             path = []

@@ -44,7 +44,7 @@ The goal is a valid plan with low SOC and low makespan. Finding the *optimal* va
 
 ### 1.4 Assumptions
 
-Moves are synchronous and take one time step; there are no speeds, acceleration or turning. Robots are point-sized and fully obey the plan. One planner computes everything in advance with full knowledge (centralized planning). Each robot has one start and one goal (a one-shot problem, not a stream of orders).
+Moves are synchronous and take one time step; there are no speeds, acceleration or turning. Robots are point-sized and fully obey the plan. One planner computes everything with full knowledge (centralized planning). Each robot has one start and one goal (a one-shot problem, not a stream of orders). In the interactive modes (Sections 5.7 to 5.9) the user may change the map, goals and robots at any time, drive one robot, or start a continuous stream of orders; the planner then replans from the current step.
 
 ---
 
@@ -55,9 +55,9 @@ Moves are synchronous and take one time step; there are no speeds, acceleration 
 | **Performance measure** | No collisions; all robots reach their goals; low sum of costs; low makespan; short planning time |
 | **Environment** | A 25 × 19 grid warehouse with shelves, narrow aisles, and loading and packing docks, shared by all robots |
 | **Actuators** | Move up, down, left or right by one cell, or wait |
-| **Sensors** | The map, and the other robots' planned positions over time (read from the reservation table) |
+| **Sensors** | The map, and the other robots' planned positions over time (read from the reservation table); in drive mode, the human-driven robot's position and next move |
 
-**Agent type:** a goal-based planning agent. It searches for an action sequence that reaches its goal rather than reacting to the current state. **Environment properties:** fully observable (the planner knows everything), deterministic (moves always succeed), static between planning and execution, discrete, sequential, and **multi-agent and cooperative**: the robots share one objective rather than competing.
+**Agent type:** a goal-based planning agent. It searches for an action sequence that reaches its goal rather than reacting to the current state. **Environment properties:** fully observable (the planner knows everything), deterministic (moves always succeed), static between planning and execution in the experiments but **dynamic in the interactive mode**, where crates, goals and robots change during execution, a human drives one robot, and orders keep arriving; the agent replans each time (Sections 5.7 to 5.9), discrete, sequential, and **multi-agent and cooperative**: the robots share one objective rather than competing.
 
 ---
 
@@ -140,11 +140,38 @@ The result depends on the order in which robots are planned, and a robot that pa
 | Complete | **No.** A bad order can leave a robot with no route, as in a 1-cell corridor where two robots must swap (a test case) |
 | Cost | Up to |cells| × horizon states per robot, 5 successors each |
 
+### 5.7 Online replanning (interactive mode)
+
+Sections 5.1 to 5.6 solve a scenario once, before any robot moves. In the interactive visualizer the user can change the problem *while the robots are moving*: drop a crate (a new obstacle), send a robot to a new goal, or add and remove robots. The planner then replans from that moment (`warehouse/live.py`):
+
+1. The change takes effect at the next whole time step *k*, so no robot is caught between two cells.
+2. Every robot keeps the route it has already driven up to step *k*; its cell at step *k* becomes its new start.
+3. The selected planner (naive or cooperative) solves this new problem, with crates added to the map.
+4. The new routes are joined onto the old ones, and the visualizer reports which robots changed route, by how many steps, and how long planning took.
+
+Because Cooperative A* replans *all* robots from their current cells, the result after every change is again collision-free by construction. Replanning 10 to 20 robots takes a few milliseconds, so the response looks instant. A stress test of 1,402 random edits on 60 scenarios (crates, new goals, added and removed robots, including edits after stepping back in time) produced no collision and no robot driving through a crate; the slowest replan took about 0.13 s.
+
+**Explaining the agent.** For any selected robot, the visualizer explains its decision in plain language: its planning priority, how many steps it still needs compared with the shortest possible route, and why it is waiting. The explanation names the robot holding the cell it wants (e.g. *"Robot 3 has (10,5) reserved at step 14"*) or says that its route is reserved further ahead. This exposes the reservation table, which is otherwise invisible.
+
+### 5.8 A human in the loop (drive mode)
+
+The user can take over one robot and steer it with the keyboard. The planner cannot know where a human will go, so the driven robot becomes a **moving obstacle with a one-step forecast**: at every step *n* the user's chosen move (*n* → *n*+1) is fixed, written into the reservation table *before* any other robot is planned, and the driven robot is assumed to stay where it ends up. All other robots are then replanned from step *n*. This repeats every step, so the AI reacts to the human within one step. Two safety rules keep the result collision-free under Cooperative A*: the human's move is refused ("brake") if another robot occupies the target cell, and a robot whose goal is covered by the human, or whose route is walled off by the human, waits instead of searching in vain. Under the naive planner nothing reserves the human's cell, so the robots drive straight into it, which makes the difference between the planners visible in a new way.
+
+### 5.9 Lifelong planning and task allocation (order mode)
+
+The experiments solve one-shot problems. Order mode turns the simulator into a **lifelong** problem, closer to a real fulfilment centre (`warehouse/orders.py`). Orders arrive on random shelves (or where the user clicks). Each order goes through three stages: a robot drives to the aisle cell next to the shelf, picks the item, and carries it to a free cell in the packing dock; it then returns to the loading dock and waits. **Task allocation** is greedy: the oldest unassigned order goes to the idle robot with the shortest true driving distance (BFS) to the shelf. Whenever any robot gets a new destination, all robots are replanned from the current step with Cooperative A*. Idle robots have the shortest trips, so they are planned last and step aside for working robots. A stress test of 15,000 steps over 60 scenarios (random driving, orders, crates and robot changes at the same time) completed 2,661 deliveries with no collision and no duplicate goal; the slowest step took 86 ms.
+
+### 5.10 Watching the search (A* view)
+
+For any robot, the visualizer re-runs the exact search that produced its current route and replays it: every expanded *(cell, time)* state lights up in order (brighter cells were expanded at more time steps), moves forbidden by the reservation table are marked with red crosses, and the final route appears with its waits. The replay rebuilds the reservation table from the robots planned before it, so the replayed route is identical to the robot's actual plan (checked in the tests). With the exact-distance heuristic the search is usually very focused, often only a few states more than the route length, which itself illustrates why a good admissible heuristic matters.
+
+**Responsiveness.** Two changes keep the live modes smooth without changing any plan. Live replanning allows 3 repair attempts instead of 10. And an optional *quick-fail* check in space-time A* returns "no route" at once when another robot is parked on the goal for good, or when robots that are parked from the start wall the goal off. Before this, such searches explored every time step up to the horizon and could freeze the animation for about a second. On 18 crowded scenarios (60 to 100 robots, 66 stuck robots) the plans with and without quick-fail were identical. The offline experiments do not use either change, so their results are unchanged.
+
 ---
 
 ## 6. Implementation
 
-Python 3 with Pygame (visualizer) and matplotlib (charts). About 1,200 lines including tests and experiments.
+Python 3 with Pygame (visualizer) and matplotlib (charts). About 2,650 lines including tests and experiments.
 
 ```
 warehouse/grid.py          map, shelves, docks, scenarios
@@ -152,18 +179,27 @@ warehouse/astar.py         baseline A* (Manhattan heuristic)
 warehouse/coop_astar.py    reservation table, BFS heuristic, space-time A*
 warehouse/conflicts.py     vertex and swap conflict detection
 warehouse/planners.py      naive and cooperative planners, result metrics
-visualizer.py              Pygame animation and controls
+warehouse/live.py          online replanning, drive mode, search replay, explanations
+warehouse/orders.py        order stream and nearest-idle-robot task allocation
+visualizer.py              interactive Pygame animation and controls
 experiments.py             comparisons and charts
-tests/test_planners.py     12 unit tests
+tests/test_planners.py     12 unit tests (planners)
+tests/test_live.py         20 unit tests (replanning, driving, orders, search replay)
 ```
 
-**Visualizer.** Robots are numbered coloured squares moving along their paths; trails show the remaining route and rings mark goals. Collisions flash red with a "!" badge; a green tick marks arrival and a red ✕ marks an unsolved robot. A side panel shows time step, arrivals, collisions, sum of costs, makespan, nodes expanded and planning time. Controls: play, pause, step forwards and back, speed, robot count, new random scenario, and **switch planner** (key P) to replay the *same* scenario under either planner.
+**Visualizer.** A top-down warehouse floor: concrete slabs, orange pallet racks holding stock, and loading and packing docks behind hazard stripes. Robots are numbered squares (dark chassis, coloured lid) with a front light on the side they are heading; thin lines show each remaining route and rings mark goals. Collisions flash red with a "!" badge; a green tick marks arrival and a red ✕ marks an unsolved robot. A side panel shows the status, time step, arrivals, collisions, sum of costs, makespan, replans and planning time. Controls: play, pause, step forwards and back, speed, robot count, restart (the same scenario from step 0), new random scenario, and a **planner switch** (key P) to run the *same* scenario under either planner.
+
+**Interaction.** A mode bar under the floor selects what a click does: **Inspect** (select a robot and read its explanation), **Crates** (drop or pick up an obstacle), **Set goal** (pick a robot, then its new destination) and **Robots** (add a robot on an empty cell or remove one). Each change triggers a replan from the current step (Section 5.7); re-routed robots flash an amber ring, and an event log lists every change, which robots it affected and the planning time. Changes can be made while the animation plays or while paused. Three more modes make the AI's work visible: **A\* view** replays the search behind any robot's route (Section 5.10), **Drive** lets a person steer one robot while the others dodge it (Section 5.8), and **Orders** runs a continuous picking operation with order markers on shelves, parcels on carrying robots, and counters for deliveries, queue length and throughput (Section 5.9).
+
+| A* view (red ✕: reserved by another robot) | Drive mode | Order mode |
+|---|---|---|
+| ![A* view](../screenshots/p6_astar_view.png) | ![Drive](../screenshots/p6_drive.png) | ![Orders](../screenshots/p6_orders.png) |
 
 | Naive A* (collision flagged) | Cooperative A* (same scenario) |
 |---|---|
 | ![Naive A*](../screenshots/p2_naive.png) | ![Cooperative A*](../screenshots/p2_coop.png) |
 
-**Testing.** 12 unit tests cover conflict detection, the space-time search (waiting and detouring), 75 random warehouse scenarios with 4 to 20 robots (no collisions, correct endpoints, legal moves), the baseline colliding, impossible cases (unreachable goal, unsolvable corridor swap, a 100-robot overload that must still be collision-free) and option validation. During development the planners were also cross-checked with throwaway scripts (not kept in the repository): A* path lengths against an independent breadth-first search on 2,000 random pairs, space-time A* with an empty table on 500 pairs, and a separate brute-force collision checker on 210 cooperative plans and 200 baseline plans. All agreed.
+**Testing.** 12 unit tests cover conflict detection, the space-time search (waiting and detouring), 75 random warehouse scenarios with 4 to 20 robots (no collisions, correct endpoints, legal moves), the baseline colliding, impossible cases (unreachable goal, unsolvable corridor swap, a 100-robot overload that must still be collision-free) and option validation. During development the planners were also cross-checked with throwaway scripts (not kept in the repository): A* path lengths against an independent breadth-first search on 2,000 random pairs, space-time A* with an empty table on 500 pairs, and a separate brute-force collision checker on 210 cooperative plans and 200 baseline plans. All agreed. A further 20 unit tests cover the interactive layer: replanning keeps the driven history unchanged and avoids new crates, refused edits (crate on a robot or goal), new goals, adding and removing robots, editing after stepping back, the "why is it waiting" explanation, the driven robot following the keys with no collision, release back to autopilot, order delivery over 300 steps with distinct goals, nearest-robot allocation, re-queueing an order when its robot is removed, the A* replay matching every robot's plan under both planners, quick-fail giving identical plans, and starting drive or order mode after stepping back past a newly added robot. Randomised stress tests of the live modes (1,402 edits; 15,000 steps of driving and orders; over 200,000 frames of random clicks and key presses across all seven modes) found no collision or crash; the slowest single replan took about 0.13 s.
 
 ---
 
@@ -222,11 +258,12 @@ All numbers are means over **50 random scenarios** (seeds 0 to 49) per robot cou
 - **One map.** All results are on a single layout. Other layouts, especially ones with more dead ends, could behave differently.
 - **Simplified world.** Synchronous unit-time moves, no robot size or kinematics, no execution delays or failures, and random start and goal cells rather than real orders and shelf-carrying.
 - **Timing.** Python run times depend on the machine; only the trends are meaningful.
+- **Interactive modes.** The human driver is forecast only one step ahead (assumed to stay put afterwards), so robots may re-route often near the driver. Order allocation is greedy (nearest idle robot, first come first served), not optimal. Rewinding is disabled while driving or running orders, because those modes depend on what happened in real time. Interactive results are checked by stress tests, not included in the experiment charts.
 
 **Future work**
 
 - **Conflict-Based Search (CBS)** to obtain optimal plans and measure how far Cooperative A* is from optimal on the same scenarios.
-- **Lifelong planning**, where robots receive a new task when they finish one.
+- **Lifelong planning experiments**: order mode already runs lifelong planning interactively; measuring its throughput against robot count, and comparing greedy allocation with optimal assignment (e.g. the Hungarian algorithm), would be the next study.
 - Other map layouts, confidence intervals, and larger robot counts.
 
 ---
@@ -242,7 +279,7 @@ Planning each warehouse robot independently with A* produces collisions in almos
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m unittest discover -s tests -v   # 12 tests
+.venv/bin/python -m unittest discover -s tests -v   # 32 tests
 .venv/bin/python visualizer.py --robots 14 --seed 3   # press SPACE, then P to switch planner
 .venv/bin/python experiments.py                       # regenerates results/
 ```
