@@ -1,10 +1,9 @@
-# Collision-Free Multi-Robot Path Planning in a Warehouse using Cooperative A*
+# Warehouse Robots – Collision-Free Multi-Robot Path Planning
 
-**Course:** CSE3705 Artificial Intelligence (2026-27), BML Munjal University
-**Student:** [Your name] · **Roll no.:** [Your roll number] · **Programme:** B.Tech CSE (AI & ML), 3rd year
+**Course:** CSE3705 Artificial Intelligence (2026-27), BML Munjal University · Section CSE-VI · Group 4
+**Instructor:** Dr. Saurabh Mishra
+**Team:** Tanmay Sangwan (240669), Tanmay Kandwal (240670), Prashast (240586)
 **Code:** https://github.com/tanmaysangwan/Amazon-Warehouse-AIPRJ
-
-> **Tools declaration:** [Write here, as your course's unfair-means policy requires, which tools you used to help build this project and how.]
 
 ---
 
@@ -207,7 +206,7 @@ tests/test_live.py         20 unit tests (replanning, driving, orders, search re
 
 ### 7.1 Setup
 
-All numbers are means over **50 random scenarios** (seeds 0 to 49) per robot count; both planners solve the *same* scenarios. A "collision" is one conflict event (a vertex or swap conflict at one time step). Run `.venv/bin/python experiments.py` to regenerate `results/`. Planning times were measured on the author's laptop and will vary by machine.
+All numbers are means over **50 random scenarios** (seeds 0 to 49) per robot count; both planners solve the *same* scenarios. A "collision" is one conflict event (a vertex or swap conflict at one time step). Run `.venv/bin/python experiments.py` to regenerate `results/`. Planning times were measured on a MacBook Air (Apple M4) and will vary by machine; the project was also run on a Lenovo LOQ.
 
 ### 7.2 Naive vs Cooperative A*
 

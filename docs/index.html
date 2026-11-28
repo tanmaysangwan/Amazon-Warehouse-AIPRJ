@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warehouse Robots · CSE3705 Group 4</title>
+<meta name="description" content="Collision-free multi-robot path planning in a warehouse: Naive A* versus Cooperative A*, with a live in-browser demo. CSE3705 Artificial Intelligence, BML Munjal University.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='6' fill='none' stroke='%23f5a623' stroke-width='3'/%3E%3Crect x='12' y='12' width='8' height='8' rx='1.5' fill='%23f5a623'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/site.css?v=7">
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="#top"><span class="mark"></span><span>Warehouse <b>Robots</b></span></a>
+  <nav class="nav" id="nav">
+    <a href="#problem">Problem</a>
+    <a href="#agent">Agent</a>
+    <a href="#astar">A*</a>
+    <a href="#coop">Cooperative A*</a>
+    <a href="#demo">Demo</a>
+    <a href="#results">Results</a>
+    <a href="#course">Course</a>
+  </nav>
+  <button class="btn-ghost" id="presenter-btn" title="Show speaker notes (P)">Presenter · P</button>
+</header>
+
+<aside class="gauge" aria-hidden="true">
+  <div class="ticks" id="gauge-ticks"><div class="cursor" id="gauge-cursor"></div></div>
+  <div class="read"><div class="t" id="gauge-t">t = 00</div><div class="l" id="gauge-l">Intro</div></div>
+</aside>
+
+<aside class="presenter" id="presenter" aria-live="polite">
+  <div class="who"><span id="pr-who">Prashast</span><span id="pr-num">00 / 13</span></div>
+  <h4 id="pr-title">Opening</h4>
+  <ul id="pr-points"></ul>
+  <div class="keys">P hide · ← → or PgUp/PgDn move between sections</div>
+</aside>
+
+<!-- ============================================================ 00 HERO -->
+<section class="hero" id="top" data-chapter="00" data-label="Intro">
+  <canvas id="hero-canvas"></canvas>
+  <div class="meta">
+    <div><b>CSE3705</b> · Artificial Intelligence</div>
+    <div>Group 4 · Section <b>CSE-VI</b></div>
+    <div>25 × 19 grid · <b>331</b> free cells · 144 shelves</div>
+    <div>Live below: <b id="hero-live">Cooperative A* · 24 robots</b></div>
+  </div>
+  <div class="copy">
+    <div class="eyebrow">BML Munjal University · Nov 2026</div>
+    <h1>Many robots.<br>One aisle.<br><em>Zero</em> collisions.</h1>
+    <p class="lede">Collision-free multi-robot path planning for a warehouse. We compare a robot that plans alone (Naive A*) with robots that plan around each other in space and time (Cooperative A*), and you can try both live on this page.</p>
+    <div class="cta">
+      <a class="btn primary" href="#problem">Start the walkthrough ↓</a>
+      <a class="btn" href="#demo">Jump to the live demo</a>
+    </div>
+  </div>
+  <div class="scroll-cue">Scroll to begin</div>
+</section>
+
+<div class="marquee" aria-hidden="true"><div class="track" id="marquee"></div></div>
+
+<!-- ============================================================ 01 PROBLEM -->
+<section class="chapter" id="problem" data-chapter="01" data-label="The problem">
+  <div class="chapter-head reveal">
+    <div class="chapter-num">01 — Problem<span class="big">01</span></div>
+    <div>
+      <div class="eyebrow">Multi-Agent Path Finding (MAPF)</div>
+      <h2>Every robot has a <em>shortest</em> path. Together, they crash.</h2>
+      <p class="lead">A warehouse floor is a grid of aisles and shelves. Each robot gets a start cell and a goal cell. Moving one robot is easy. Moving many at once is the hard part: two robots must never be in the same cell at the same time, and they must never swap cells through each other.</p>
+      <div class="tags"><span class="tag unit">Unit 1 · AI problems</span><span class="tag unit">Unit 2 · State space</span><span class="tag">CO1</span><span class="tag who">Prashast</span></div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="widget reveal">
+      <div class="widget-bar">
+        <span class="title">The corridor test · 7 × 2</span>
+        <div class="seg" id="cor-seg"><button data-p="Naive A*" class="on">Naive A*</button><button data-p="Cooperative A*">Cooperative A*</button></div>
+        <button class="chip" id="cor-play">Replay</button>
+      </div>
+      <div class="widget-body">
+        <canvas id="cor-canvas" class="fit" width="700" height="200"></canvas>
+        <div class="corridor-legend" id="cor-legend"></div>
+      </div>
+    </div>
+    <div class="reveal">
+      <h3>Robot A goes right. Robot B goes left.</h3>
+      <p>There is one lane and a single side pocket. If each robot just runs ordinary A* on its own, both drive straight at each other and meet at step 3. Cooperative A* lets B know A's plan in advance, so B pulls into the pocket, waits for A to pass, then carries on.</p>
+      <p>This is the whole project in one picture: <b>shortest-path search is not enough once there are several agents</b>. The agents have to plan in time as well as space.</p>
+      <div class="callout">At 10 robots, <span style="color:var(--red)">98%</span> of naive plans contain a collision. At 20 and above, every single one does.</div>
+    </div>
+  </div>
+
+  <div class="stat-row reveal">
+    <div class="stat bad"><div class="v">107</div><div class="d">collisions on average with 50 robots planning alone</div></div>
+    <div class="stat good"><div class="v">0</div><div class="d">collisions in every Cooperative A* plan we ran</div></div>
+    <div class="stat amber"><div class="v">+1.1<small>%</small></div><div class="d">extra makespan at 50 robots: (34.42 vs 34.04 steps)</div></div>
+    <div class="stat"><div class="v">55<small>ms</small></div><div class="d">to plan 50 robots on a laptop</div></div>
+  </div>
+</section>
+
+<!-- ============================================================ 02 WHY AI -->
+<section class="chapter" id="why" data-chapter="02" data-label="Why it's an AI problem">
+  <div class="chapter-head reveal">
+    <div class="chapter-num">02 — Search space<span class="big">02</span></div>
+    <div>
+      <div class="eyebrow">Why this needs AI search, not a formula</div>
+      <h2>The joint state space <em>explodes</em>.</h2>
+      <p class="lead">Treat all robots as one big agent and a state is "where every robot is". With k robots on 331 free cells that is up to 331<sup>k</sup> states, and each step has up to 5<sup>k</sup> joint moves (each robot can go up, down, left, right or wait). Optimal MAPF is NP-hard, so we need a smarter search.</p>
+      <div class="tags"><span class="tag unit">Unit 2 · Search &amp; problem solving</span><span class="tag">CO1</span><span class="tag">CO2</span><span class="tag who">Tanmay Kandwal</span></div>
+    </div>
+  </div>
+  <div class="grid-2">
+    <div class="widget reveal">
+      <div class="widget-bar"><span class="title">Drag: number of robots k</span><span class="mono" id="k-val" style="color:var(--amber)">k = 10</span></div>
+      <div class="widget-body">
+        <input type="range" id="k-range" min="1" max="50" value="10">
+        <div style="margin-top:22px" class="note">Joint states, all robots planned together</div>
+        <div class="big-number" id="k-joint">10<sup>25</sup></div>
+        <div class="compare-bars" id="k-bars"></div>
+      </div>
+    </div>
+    <div class="reveal">
+      <h3>Two ways out</h3>
+      <div class="steps">
+        <div class="step"><div><b>Coupled search</b><p>One A* over the joint state. Optimal, but hopeless beyond a handful of robots.</p></div></div>
+        <div class="step"><div><b>Decoupled search (ours)</b><p>Plan robots one at a time, each in its own (cell, time) space. Each search is small: 331 cells × a time horizon. The catch: robots must respect each other's plans, which is what the reservation table does.</p></div></div>
+      </div>
+      <p class="note" style="margin-top:18px">Related work: Silver (2005) introduced Cooperative A*; Conflict-Based Search (Sharon et al., 2015) and Standley (2010) are optimal alternatives; Yu &amp; LaValle (2013) show optimal MAPF is NP-hard; Wurman et al. (2008) describe the Kiva/Amazon warehouse robots.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 03 AGENT -->
+<section class="chapter" id="agent" data-chapter="03" data-label="The agent (PEAS)">
+  <div class="chapter-head reveal">
+    <div class="chapter-num">03 — Agent<span class="big">03</span></div>
+    <div>
+      <div class="eyebrow">Intelligent agent design</div>
+      <h2>A planning agent, described with <em>PEAS</em>.</h2>
+      <p class="lead">The planner is a goal-based agent: it knows the map and every robot's start and goal, searches for a joint plan, and hands each robot a timed list of moves.</p>
+      <div class="tags"><span class="tag unit">Unit 5 · Intelligent agents</span><span class="tag">CO1</span><span class="tag">CO3</span><span class="tag who">Tanmay Kandwal</span></div>
+    </div>
+  </div>
+  <div class="grid-4 reveal">
+    <div class="card"><div class="k">P · Performance</div><h4>Safe, then fast</h4><p>Zero collisions first. Then low sum of costs (total robot-steps), low makespan (when the last robot arrives) and low planning time.</p></div>
+    <div class="card"><div class="k">E · Environment</div><h4>Warehouse grid</h4><p>25 × 19 cells: shelves (blocked), aisles, a loading dock and a packing dock. Live mode adds crates dropped on the floor.</p></div>
+    <div class="card"><div class="k">A · Actuators</div><h4>Five moves</h4><p>Up, down, left, right, or wait. One cell per time step, every move costs 1.</p></div>
+    <div class="card"><div class="k">S · Sensors</div><h4>Full map</h4><p>Known shelf layout, every robot's position and goal, and the reservation table of who is where, when.</p></div>
+  </div>
+  <div class="grid-2" style="margin-top:36px">
+    <div class="reveal">
+      <h3>Environment properties</h3>
+      <table class="props">
+        <tr><th>Property</th><th>Our setting</th></tr>
+        <tr><td>Observable</td><td>Fully: the planner sees the whole map.</td></tr>
+        <tr><td>Deterministic</td><td>Yes: a move always lands where planned.</td></tr>
+        <tr><td>Agents</td><td>Multi-agent, cooperative (one central planner).</td></tr>
+        <tr><td>Episodic / sequential</td><td>Sequential: every move affects later moves.</td></tr>
+        <tr><td>Static / dynamic</td><td>Static offline; dynamic in live mode (crates and new goals cause replanning).</td></tr>
+        <tr><td>Discrete</td><td>Yes: grid cells and integer time steps.</td></tr>
+      </table>
+    </div>
+    <div class="reveal">
+      <h3>Agent type</h3>
+      <p><b>Goal-based agent.</b> It does not react step by step; it searches for a full sequence of actions that reaches every goal. In live mode it behaves like a <b>model-based agent</b> too: when the world changes (a crate is dropped), it updates its model and replans from the current step, keeping everything that already happened.</p>
+      <img src="assets/fig_peas.png" alt="PEAS diagram" style="border-radius:12px;border:1px solid var(--line);margin-top:18px;background:#fff" loading="lazy">
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 04 A* -->
+<section class="chapter" id="astar" data-chapter="04" data-label="A* search">
+  <div class="chapter-head reveal">
+    <div class="chapter-num">04 — Informed search<span class="big">04</span></div>
+    <div>
+      <div class="eyebrow">The building block</div>
+      <h2>A* for <em>one</em> robot.</h2>
+      <p class="lead">A* expands the cell with the smallest f = g + h. g is the steps taken so far; h is a guess of the steps left. If h never overestimates (admissible), the path is optimal. Click cells to add or remove shelves, then step through the search.</p>
+      <div class="tags"><span class="tag unit">Unit 2 · Heuristics, A*, optimality</span><span class="tag">CO2</span><span class="tag who">Tanmay Kandwal</span></div>
+    </div>
+  </div>
+  <div class="grid-2">
+    <div class="widget reveal">
+      <div class="widget-bar">
+        <span class="title">Interactive A*</span>
+        <div class="seg" id="as-h"><button data-h="manhattan" class="on">Manhattan</button><button data-h="exact">Exact (BFS)</button></div>
+      </div>
+      <div class="widget-body">
+        <div class="astar-grid" id="as-grid"></div>
+        <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
+          <button class="chip" id="as-step">Step</button>
+          <button class="chip" id="as-run">Run</button>
+          <button class="chip" id="as-reset">Reset search</button>
+          <button class="chip" id="as-clear">Clear walls</button>
+        </div>
+        <div class="astar-stats" id="as-stats"></div>
+      </div>
+    </div>
+    <div class="reveal">
+      <div class="formula">f(n) = <em>g</em>(n) + <em>h</em>(n)</div>
+      <div class="steps">
+        <div class="step"><div><b>Manhattan distance</b><p>|dx| + |dy|. Admissible on a 4-connected grid, but it ignores shelves, so A* wastes time looking down dead ends.</p></div></div>
+        <div class="step"><div><b>Exact distance (BFS from the goal)</b><p>We run one breadth-first search backwards from each goal and store the true distance of every cell. It is still admissible and consistent, and it is perfectly informed, so A* goes almost straight to the goal.</p></div></div>
+        <div class="step"><div><b>Colour key</b><p><span style="color:var(--amber)">Outlined</span> = in the open list (frontier), <span style="color:#c98a2d">brown fill</span> = expanded (closed list), <span style="color:var(--amber)">amber</span> = final path. The small number is f.</p></div></div>
+      </div>
+      <p class="note" style="margin-top:16px">Try it: the goal sits inside a cup of shelves. Run with Manhattan (89 cells expanded), then switch to Exact (23). Same path length, a quarter of the work. Ties in f go to the cell closer to the goal, as in our space-time planner. Drag on the grid to draw your own shelves.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 05 SPACE-TIME -->
+<section class="chapter" id="spacetime" data-chapter="05" data-label="Space-time & reservations">
+  <div class="chapter-head reveal">
+    <div class="chapter-num">05 — Planning in time<span class="big">05</span></div>
+    <div>
+      <div class="eyebrow">Space-time A* + reservation table</div>
+      <h2>Add time to the state. <em>Book</em> every cell.</h2>
+      <p class="lead">For several robots a state is (cell, t), not just cell. "Wait" becomes a real action. When a robot is planned, every (cell, t) it uses goes into a shared reservation table, and later robots treat those slots as walls. Drag the slider through the corridor solution.</p>
+      <div class="tags"><span class="tag unit">Unit 3 · Planning &amp; CSP</span><span class="tag unit">Unit 2 · State space</span><span class="tag">CO1</span><span class="tag">CO2</span><span class="tag who">Tanmay Kandwal</span></div>
+    </div>
+  </div>
+  <div class="grid-2">
+    <div class="widget reveal">
+      <div class="widget-bar"><span class="title">Reservation table · corridor</span><span class="mono" id="st-t" style="color:var(--amber)">t = 0</span></div>
+      <div class="widget-body">
+        <canvas id="st-canvas" class="fit" width="700" height="200"></canvas>
+        <input type="range" id="st-range" min="0" max="8" step="0.02" value="0" style="margin-top:14px">
+        <div class="rtable" id="st-table"></div>
+        <div class="corridor-legend"><span><b style="color:#d9822b">A</b> booked by A</span><span><b style="color:#5c9bd1">B</b> booked by B</span><span><b>·</b> parked: A sits on its goal forever</span></div>
+      </div>
+    </div>
+    <div class="reveal">
+      <h3>What the table forbids</h3>
+      <div class="steps">
+        <div class="step"><div><b>Vertex conflict</b><p>Two robots in the same cell at the same time. Blocked by reserving (cell, t).</p></div></div>
+        <div class="step"><div><b>Swap (edge) conflict</b><p>Two robots trade places between t and t+1, passing through each other. Blocked by reserving the move (from → to, t).</p></div></div>
+        <div class="step"><div><b>Parked goals</b><p>A robot that has arrived stays on its goal. Its cell is reserved from its arrival time onward, so nobody drives into a parked robot.</p></div></div>
+      </div>
+      <h3 style="margin-top:30px">Seen as a CSP</h3>
+      <table class="props">
+        <tr><td><b>Variables</b></td><td>Position of each robot at each time step.</td></tr>
+        <tr><td><b>Domains</b></td><td>Free cells of the grid.</td></tr>
+        <tr><td><b>Constraints</b></td><td>Consecutive positions are neighbours (or the same cell); no two robots share a cell at the same t; no swaps; start and goal are fixed.</td></tr>
+        <tr><td><b>How we solve it</b></td><td>Assign one robot's whole path at a time (variable ordering = priority), and the reservation table prunes the domains of the rest, like forward checking.</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 06 COOPERATIVE A* -->
+<section class="chapter" id="coop" data-chapter="06" data-label="Cooperative A*">
+  <div class="chapter-head reveal">
+    <div class="chapter-num">06 — The algorithm<span class="big">06</span></div>
+    <div>
+      <div class="eyebrow">Silver, 2005 · with our priority and repair rules</div>
+      <h2>Cooperative A*, <em>step by step</em>.</h2>
+      <p class="lead">Plan the robots one at a time in a priority order. Each robot runs space-time A* against the reservation table, then books its own path. If a robot cannot find a route, we move it to the front of the queue and start again.</p>
+      <div class="tags"><span class="tag unit">Unit 2 · A*</span><span class="tag unit">Unit 3 · Planning</span><span class="tag unit">Unit 4 · Decision making</span><span class="tag">CO2</span><span class="tag who">Tanmay Kandwal</span></div>
+    </div>
+  </div>
+  <div class="grid-2">
+    <div class="steps reveal">
+      <div class="step"><div><b>Exact-distance heuristic</b><p>One BFS from each goal gives every robot a perfect h.</p></div></div>
+      <div class="step"><div><b>Order by trip length, longest first</b><p>Long trips are the hardest to fit later, so they go first and short trips work around them.</p></div></div>
+      <div class="step"><div><b>Space-time A* per robot</b><p>State = (cell, t). Actions = 4 moves + wait. Skip any reserved vertex, swap, or parked goal. Search up to a horizon of 3 × (w + h) + 2k steps.</p></div></div>
+      <div class="step"><div><b>Reserve the path</b><p>Book every (cell, t) and every move, and park the robot on its goal from its arrival onwards.</p></div></div>
+      <div class="step"><div><b>Repair if stuck</b><p>If robot r fails, promote r to first place and re-plan everyone (up to 10 retries offline, 3 in live mode). If it still fails, mark it unsolved: it stays put and the others plan around it.</p></div></div>
+    </div>
+    <div class="reveal">
+      <h3>Properties</h3>
+      <table class="props">
+        <tr><th>Property</th><th></th><th>Why</th></tr>
+        <tr><td>Collision-free</td><td class="yes">Yes</td><td>Every path respects the reservation table, and a conflict checker verifies every plan.</td></tr>
+        <tr><td>Optimal</td><td class="no">No</td><td>Each robot is optimal given earlier robots, not jointly. Sum of costs rises 4–28% vs naive.</td></tr>
+        <tr><td>Complete</td><td class="no">No</td><td>A bad priority order can leave a solvable case unsolved (corridor with the pocket moved; 100 robots).</td></tr>
+        <tr><td>Fast</td><td class="yes">Yes</td><td>k small searches instead of one huge joint search: 55 ms for 50 robots.</td></tr>
+      </table>
+      <img src="assets/fig_coop_flow.png" alt="Cooperative A* flowchart" style="border-radius:12px;border:1px solid var(--line);margin-top:22px;background:#fff" loading="lazy">
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 07 DEMO -->
+<section class="chapter" id="demo" data-chapter="07" data-label="Live demo">
+  <div class="chapter-head reveal">
+    <div class="chapter-num">07 — Live demo<span class="big">07</span></div>
+    <div>
+      <div class="eyebrow">Running in your browser right now</div>
+      <h2>Try to make them <em>crash</em>.</h2>
+      <p class="lead">The full warehouse. Switch planners mid-run, drop crates in the aisles, send robots somewhere new, and open the A* view to see what one robot's search explored. Every change replans from the current step.</p>
+      <div class="tags"><span class="tag unit">Units 2–5</span><span class="tag">CO2</span><span class="tag">CO3</span><span class="tag who">Tanmay Sangwan</span></div>
+    </div>
+  </div>
+
+  <div class="demo reveal" id="demo-root">
+    <div class="demo-stage">
+      <div class="bar">
+        <div class="seg" id="d-planner"><button data-p="Naive A*">Naive A*</button><button data-p="Cooperative A*" class="on">Cooperative A*</button></div>
+        <button class="chip" id="d-play">Pause</button>
+        <button class="chip" id="d-step">Step</button>
+        <button class="chip" id="d-restart">Restart</button>
+        <button class="chip" id="d-new">New scenario</button>
+        <span class="chip" style="display:inline-flex;gap:8px;align-items:center;cursor:default">Robots
+          <button class="chip" id="d-minus" style="padding:2px 8px">−</button><b class="mono" id="d-n">20</b><button class="chip" id="d-plus" style="padding:2px 8px">+</button></span>
+        <label class="speed">Speed <input type="range" id="d-speed" min="0.5" max="8" step="0.5" value="2.5"></label>
+      </div>
+      <div class="demo-canvas-wrap"><canvas id="demo-canvas"></canvas></div>
+      <div class="demo-modes">
+        <span class="note">Click mode:</span>
+        <div class="seg" id="d-mode">
+          <button data-m="inspect" class="on">Inspect</button>
+          <button data-m="crate">Drop crate</button>
+          <button data-m="goal">Set goal</button>
+          <button data-m="astar">A* view</button>
+        </div>
+      </div>
+      <div class="demo-hint" id="d-hint">Click a robot to see why it is doing what it is doing.</div>
+    </div>
+    <div class="demo-side">
+      <div class="blk">
+        <div class="status" id="d-status"><span class="dot"></span><span id="d-status-t">Playing</span></div>
+        <div class="kv" id="d-stats"></div>
+      </div>
+      <div class="blk">
+        <h5>Inspector</h5>
+        <div class="inspector" id="d-insp">No robot selected.</div>
+      </div>
+      <div class="blk" style="flex:1;border-bottom:0;display:flex;flex-direction:column">
+        <h5>Event log</h5>
+        <ul class="log" id="d-log"></ul>
+      </div>
+    </div>
+  </div>
+  <p class="note reveal" style="margin-top:16px">This page runs a line-by-line JavaScript port of our Python planners. We checked it against the Python code on 126 cases (5–80 robots, 6 seeds, 3 priority orders): identical paths, failures, retries and node counts. Random scenarios here use their own seeds, so layouts differ from the Python app.</p>
+</section>
+
+<!-- ============================================================ 08 APP -->
+<section class="chapter" id="app" data-chapter="08" data-label="The Python app">
+  <div class="chapter-head reveal">
+    <div class="chapter-num">08 — Full application<span class="big">08</span></div>
+    <div>
+      <div class="eyebrow">Python 3 · Pygame · 7 modes</div>
+      <h2>The <em>full</em> visualizer.</h2>
+      <p class="lead">The website demo covers the planners. The Python app on our laptops has more: you can drive a robot yourself, and an order mode keeps robots busy with pick-and-pack jobs. Click any screenshot to enlarge.</p>
+      <div class="tags"><span class="tag">Implementation</span><span class="tag">CO3</span><span class="tag who">Tanmay Sangwan</span></div>
+    </div>
+  </div>
+  <div class="gallery reveal">
+    <figure class="shot" style="margin:0"><img src="assets/p2_naive.png" alt="Naive A* collisions" loading="lazy"><figcaption class="cap"><b>Compare · Naive</b><span>Red halos mark collisions: robots planned alone drive through each other.</span></figcaption></figure>
+    <figure class="shot" style="margin:0"><img src="assets/p2_coop.png" alt="Cooperative A* no collisions" loading="lazy"><figcaption class="cap"><b>Compare · Cooperative</b><span>Same scenario, zero collisions. Some robots wait or detour.</span></figcaption></figure>
+    <figure class="shot" style="margin:0"><img src="assets/p5_live_replan.png" alt="Live replanning" loading="lazy"><figcaption class="cap"><b>Live replanning</b><span>Crates dropped mid-run. Affected robots get an amber ring and a new route.</span></figcaption></figure>
+    <figure class="shot" style="margin:0"><img src="assets/p6_astar_view.png" alt="A* view" loading="lazy"><figcaption class="cap"><b>A* view</b><span>Replays one robot's space-time search: what it expanded and what the reservation table rejected.</span></figcaption></figure>
+    <figure class="shot" style="margin:0"><img src="assets/p6_drive.png" alt="Drive mode" loading="lazy"><figcaption class="cap"><b>Drive mode</b><span>You steer one robot with the arrow keys; the others replan around you.</span></figcaption></figure>
+    <figure class="shot" style="margin:0"><img src="assets/p6_orders.png" alt="Orders mode" loading="lazy"><figcaption class="cap"><b>Orders mode</b><span>Continuous pick-and-pack jobs from the loading dock to the packing dock.</span></figcaption></figure>
+  </div>
+  <div class="card reveal" style="margin-top:22px">
+    <div class="k">Run it yourself</div>
+    <p class="mono" style="margin-top:10px;font-size:13.5px;color:var(--ink)">python3 -m venv .venv &amp;&amp; .venv/bin/pip install -r requirements.txt<br>.venv/bin/python visualizer.py</p>
+  </div>
+</section>
+
+<!-- ============================================================ 09 RESULTS -->
+<section class="chapter" id="results" data-chapter="09" data-label="Results">
+  <div class="chapter-head reveal">
+    <div class="chapter-num">09 — Experiments<span class="big">09</span></div>
+    <div>
+      <div class="eyebrow">50 random scenarios per robot count · 5 to 50 robots</div>
+      <h2>Safety costs <em>very little</em>.</h2>
+      <p class="lead">We ran both planners on the same 50 random scenarios for each robot count. Hover the charts for exact numbers.</p>
+      <div class="tags"><span class="tag">Evaluation</span><span class="tag">CO3</span><span class="tag who">Prashast</span></div>
+    </div>
+  </div>
+  <div class="grid-2" style="gap:22px">
+    <div class="chart-card reveal"><h4>Collisions per plan</h4><div class="sub">Naive grows roughly with k². Cooperative stays at zero.</div><div class="chart" id="ch-coll"></div></div>
+    <div class="chart-card reveal"><h4>Sum of costs</h4><div class="sub">Total robot-steps. The gap is the price of waiting and detours.</div><div class="chart" id="ch-soc"></div></div>
+    <div class="chart-card reveal"><h4>Planning time (log scale)</h4><div class="sub">Milliseconds on a MacBook Air M4.</div><div class="chart" id="ch-time"></div></div>
+    <div class="chart-card reveal"><h4>Ablation at 40 robots</h4><div class="sub">What each design choice does. Lower is better.</div><div class="seg" id="ab-seg" style="margin:6px 0 4px"><button data-k="1" class="on">Makespan</button><button data-k="0">Sum of costs</button><button data-k="3">Nodes</button></div><div class="chart" id="ch-abl"></div></div>
+  </div>
+  <div class="card reveal" style="margin-top:22px;overflow-x:auto">
+    <div class="k">Full table</div>
+    <table class="data-table" id="res-table"></table>
+  </div>
+  <div class="grid-3 reveal" style="margin-top:22px">
+    <div class="card"><div class="k">Finding 1</div><h4>Naive is unsafe</h4><p>Collisions appear in 60% of plans already at 5 robots, and in 100% from 15 robots up.</p></div>
+    <div class="card"><div class="k">Finding 2</div><h4>Makespan barely moves</h4><p>Cooperative finishes at the same time as naive up to 20 robots, and only 1.1% later at 50.</p></div>
+    <div class="card"><div class="k">Finding 3</div><h4>Order matters</h4><p>Longest-first gives the best makespan (33.3); shortest-first gives the lowest sum of costs but finishes 18% later.</p></div>
+  </div>
+</section>
+
+<!-- ============================================================ 10 TESTING -->
+<section class="chapter" id="testing" data-chapter="10" data-label="Testing">
+  <div class="chapter-head reveal">
+    <div class="chapter-num">10 — Verification<span class="big">10</span></div>
+    <div>
+      <div class="eyebrow">How we know it works</div>
+      <h2>Tested, then <em>stress</em>-tested.</h2>
+      <div class="tags"><span class="tag">Implementation</span><span class="tag">CO3</span><span class="tag who">Tanmay Sangwan</span></div>
+    </div>
+  </div>
+  <div class="stat-row reveal">
+    <div class="stat good"><div class="v">32</div><div class="d">unit tests pass (12 planner + 20 interactive)</div></div>
+    <div class="stat"><div class="v">1,402</div><div class="d">random live edits, zero collisions, worst replan 0.13 s</div></div>
+    <div class="stat"><div class="v">15k</div><div class="d">order-mode steps, 2,661 deliveries, worst step 86 ms</div></div>
+    <div class="stat"><div class="v">200k+</div><div class="d">UI frames rendered without a crash</div></div>
+  </div>
+  <div class="grid-2 reveal">
+    <div>
+      <h3>What the tests check</h3>
+      <table class="props">
+        <tr><td>Conflict checker</td><td>Finds vertex and swap conflicts on hand-made paths.</td></tr>
+        <tr><td>Waiting and detours</td><td>A robot waits or steps aside instead of crashing.</td></tr>
+        <tr><td>75 random scenarios</td><td>No collisions, only legal moves, every robot ends on its goal.</td></tr>
+        <tr><td>Hard cases</td><td>Unreachable goal, the corridor swap, 100-robot overload (still collision-free, 21 unsolved).</td></tr>
+        <tr><td>Interactive layer</td><td>Crates, goals, adding robots, rewinding, explanations, drive and orders modes, A* replay.</td></tr>
+      </table>
+    </div>
+    <div>
+      <h3>Run the tests</h3>
+      <div class="card"><p class="mono" style="font-size:13.5px;color:var(--ink)">.venv/bin/python -m unittest discover -s tests -v</p><p class="note" style="margin-top:10px">Ran 32 tests … OK</p></div>
+      <p style="margin-top:18px">The conflict checker itself was cross-checked against a separate brute-force checker on 410 plans during development, and they agreed.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 11 LIMITS -->
+<section class="chapter" id="limits" data-chapter="11" data-label="Limits & ethics">
+  <div class="chapter-head reveal">
+    <div class="chapter-num">11 — Honest limits<span class="big">11</span></div>
+    <div>
+      <div class="eyebrow">What it does not do</div>
+      <h2>Limits, ethics, and <em>next</em> steps.</h2>
+      <div class="tags"><span class="tag unit">Unit 9 · Responsible AI</span><span class="tag">CO3</span><span class="tag who">Prashast</span></div>
+    </div>
+  </div>
+  <div class="grid-3 reveal">
+    <div class="card"><div class="k">Limits</div><h4>Not optimal, not complete</h4><p>Sum of costs is up to 28% above naive at 50 robots. At 100 robots, 21 cannot be placed. A grid with perfect, synchronised moves is simpler than real robots with speed, turning and sensor delay.</p></div>
+    <div class="card"><div class="k">Ethics</div><h4>Safety and people</h4><p>A planner bug in a real warehouse means crashes near people. Automation also changes warehouse jobs, and robot tracking can become worker tracking. A real system needs fail-safe stops, human override and transparency about what is logged.</p></div>
+    <div class="card"><div class="k">Future work</div><h4>Where we would go next</h4><p>Conflict-Based Search for optimal plans on small cases, windowed planning for very large fleets, robot kinematics and delays, and learning good priority orders.</p></div>
+  </div>
+</section>
+
+<!-- ============================================================ 12 COURSE -->
+<section class="chapter" id="course" data-chapter="12" data-label="Course alignment">
+  <div class="chapter-head reveal">
+    <div class="chapter-num">12 — Course map<span class="big">12</span></div>
+    <div>
+      <div class="eyebrow">CSE3705 handout · topics and course outcomes</div>
+      <h2>Where the <em>syllabus</em> shows up.</h2>
+      <p class="lead">Each part of the project, mapped to the course topics and outcomes in the handout.</p>
+      <div class="tags"><span class="tag who">Everyone</span></div>
+    </div>
+  </div>
+  <div class="course-map reveal">
+    <div class="course-row"><div class="u">Topic 1</div><div class="n">Introduction to AI</div><div class="w">MAPF as a real AI application (Amazon/Kiva warehouses); why it is an AI problem, not a fixed formula.</div><div class="co"><span class="tag">CO1</span><a href="#problem">→ 01</a></div></div>
+    <div class="course-row"><div class="u">Topic 2</div><div class="n">Search &amp; problem solving</div><div class="w">State-space formulation, joint state explosion, BFS (uninformed) for exact distances, A*, admissible and consistent heuristics, optimality.</div><div class="co"><span class="tag">CO1</span><span class="tag">CO2</span><a href="#astar">→ 02, 04</a></div></div>
+    <div class="course-row"><div class="u">Topic 3</div><div class="n">Planning &amp; CSP</div><div class="w">Space-time planning with a wait action; MAPF as a CSP (variables, domains, constraints); reservation table acting like forward checking; variable ordering = priority.</div><div class="co"><span class="tag">CO1</span><span class="tag">CO2</span><a href="#spacetime">→ 05, 06</a></div></div>
+    <div class="course-row"><div class="u">Topic 4</div><div class="n">Reasoning &amp; decision making</div><div class="w">Priority and repair rules; the demo inspector explains each robot's decision in words, e.g. "Waiting: Robot 4 has (9,6) reserved at step 8".</div><div class="co"><span class="tag">CO2</span><a href="#demo">→ 06, 07</a></div></div>
+    <div class="course-row"><div class="u">Topic 5</div><div class="n">Intelligent agents</div><div class="w">PEAS description, environment properties, goal-based planning agent, model-based replanning in live mode.</div><div class="co"><span class="tag">CO1</span><span class="tag">CO3</span><a href="#agent">→ 03</a></div></div>
+    <div class="course-row"><div class="u">Topic 9</div><div class="n">Responsible AI</div><div class="w">Safety of autonomous robots near people, effect on jobs, worker monitoring, need for human override.</div><div class="co"><span class="tag">CO3</span><a href="#limits">→ 11</a></div></div>
+    <div class="course-row"><div class="u">Project</div><div class="n">Rubric (40%)</div><div class="w">Problem definition (01), literature review (02, report ch. 3), data preparation (random scenarios, 50 per size), implementation (Python, ~2,800 lines, 32 tests), reporting (report + this site). Public GitHub repo.</div><div class="co"><span class="tag">CO2</span><span class="tag">CO3</span></div></div>
+  </div>
+</section>
+
+<!-- ============================================================ 13 TEAM -->
+<section class="chapter closing" id="team" data-chapter="13" data-label="Thank you">
+  <div class="reveal">
+    <div class="eyebrow">Group 4 · Section CSE-VI · Submitted to Dr. Saurabh Mishra</div>
+    <h2>Thank <em>you</em>.</h2>
+    <p class="lead">Questions welcome. Everything shown here is in the repository: code, tests, experiment data, the report, and this site.</p>
+  </div>
+  <div class="team reveal">
+    <div class="member"><div class="name">Prashast</div><div class="roll">240586</div><div class="role">Problem definition, experiment results, limits and ethics.</div></div>
+    <div class="member"><div class="name">Tanmay Sangwan</div><div class="roll">240669</div><div class="role">Live demo, the Pygame application, testing.</div></div>
+    <div class="member"><div class="name">Tanmay Kandwal</div><div class="roll">240670</div><div class="role">Concepts: search, A*, space-time planning, CSP, Cooperative A*, agent design.</div></div>
+  </div>
+  <div class="links reveal">
+    <a class="btn primary" href="https://github.com/tanmaysangwan/Amazon-Warehouse-AIPRJ" target="_blank" rel="noopener">GitHub repository ↗</a>
+    <a class="btn" href="assets/report.pdf" target="_blank" rel="noopener">Project report (PDF) ↗</a>
+    <a class="btn" href="#top">Back to top ↑</a>
+  </div>
+</section>
+
+<footer>
+  <span>CSE3705 Artificial Intelligence · BML Munjal University · Nov 2026</span>
+  <span>Warehouse Robots: Collision-Free Multi-Robot Path Planning</span>
+</footer>
+
+<div class="lightbox" id="lightbox"><img alt=""></div>
+<div class="tip" id="tip"></div>
+
+<script src="js/planner.js?v=7"></script>
+<script src="js/sim.js?v=7"></script>
+<script src="js/site.js?v=7"></script>
+</body>
+</html>

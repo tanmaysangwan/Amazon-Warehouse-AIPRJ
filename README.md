@@ -1,13 +1,15 @@
 # Warehouse Robots: Multi-Agent Path Finding
 
 A grid warehouse where robots travel from start cells to goal cells without
-colliding. Built for CSE3705 Artificial Intelligence.
+colliding. Built for CSE3705 Artificial Intelligence, BML Munjal University.
+
+**Team (Group 4, CSE-VI):** Tanmay Sangwan (240669), Tanmay Kandwal (240670), Prashast (240586) · **Instructor:** Dr. Saurabh Mishra
 
 ## Status
 - [x] Phase 1: grid, single-robot A*, Pygame visualizer (naive baseline: robots plan independently, so collisions show up in red)
 - [x] Phase 2: Cooperative A* (space-time reservation table, priority ordering, retry repair), planner toggle in the visualizer
 - [x] Phase 3: experiments and charts (`experiments.py`, output in `results/`)
-- [x] Phase 4: report ([report/REPORT.md](report/REPORT.md))
+- [x] Phase 4: report ([Word](report/Warehouse_Robots_AI_Project_Report.docx), [PDF](report/Warehouse_Robots_AI_Project_Report.pdf), [Markdown](report/REPORT.md))
 - [x] Phase 5 (Tier 1): interactive demo with live replanning (crates, new goals, add/remove robots, robot inspector, event log)
 - [x] Phase 6 (Tier 2): drive a robot yourself, watch A* search step by step, continuous order mode
 - [ ] Stretch: CBS
@@ -15,7 +17,7 @@ colliding. Built for CSE3705 Artificial Intelligence.
 ## Result
 On 50 random scenarios per robot count (5 to 50 robots), Naive A* collides in almost every scenario,
 while Cooperative A* produces no collisions at a cost of up to +28% total path length and almost no
-change in the time until the last robot arrives. Full write-up: [report/REPORT.md](report/REPORT.md).
+change in the time until the last robot arrives. Full write-up: [project report (Word)](report/Warehouse_Robots_AI_Project_Report.docx).
 
 ![Cooperative A*](screenshots/p2_coop.png)
 
@@ -66,3 +68,5 @@ Orders (7) running on its own.
 - `tests/`: `.venv/bin/python -m unittest discover -s tests -v` (32 tests)
 - `warehouse/conflicts.py`: vertex and swap collision detection
 - `visualizer.py`: interactive Pygame animation, mode bar and control panel
+- `docs/`: presentation website with a live in-browser demo (open `docs/index.html`, or publish with GitHub Pages from `/docs`); `docs/js/planner.js` is a JavaScript port of the planners
+- `report/`: project report (Word, PDF, Markdown); `make_figures.py` redraws its diagrams, `build_docx.js` rebuilds the Word file
